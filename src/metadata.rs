@@ -1179,39 +1179,6 @@ impl ResourceType {
 		}
 	}
 
-	const BIN1: &[ResourceType] = &[
-		resource_type!("AIBB"),
-		resource_type!("AIRG"),
-		resource_type!("ASVA"),
-		resource_type!("ATMD"),
-		resource_type!("BMSK"),
-		resource_type!("CBLU"),
-		resource_type!("CPPT"),
-		resource_type!("CRMD"),
-		resource_type!("ECPB"),
-		resource_type!("ENUM"),
-		resource_type!("GFXF"),
-		resource_type!("GIDX"),
-		resource_type!("ORES"),
-		resource_type!("TBLU"),
-		resource_type!("TEMP"),
-		resource_type!("UICB"),
-		resource_type!("VIDB"),
-		resource_type!("VOXL"),
-		resource_type!("WSGB"),
-		resource_type!("WSWB"),
-		resource_type!("CLRP"),
-		resource_type!("GFXA"),
-		resource_type!("KWOR"),
-		resource_type!("TDAT"),
-		resource_type!("TDPK"),
-		resource_type!("WEMD")
-	];
-
-	pub fn is_bin1(self) -> bool {
-		Self::BIN1.contains(&self)
-	}
-
 	#[doc(hidden)]
 	pub const fn __from_const(s: [u8; 4]) -> Self {
 		let mut i = 0;
