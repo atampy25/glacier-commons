@@ -163,8 +163,8 @@ pub enum DeserialisationError {
 #[cfg_attr(feature = "rune", rune(item = ::glacier_commons::hash_list))]
 #[cfg_attr(feature = "rune", rune_derive(DISPLAY_FMT, DEBUG_FMT))]
 pub enum DownloadError {
-	#[error("couldn't get data directory")]
-	NoDataDir,
+	#[error("couldn't get cache directory")]
+	NoCacheDir,
 
 	#[error("online hash list version wasn't a number: {0}")]
 	VersionParseFailed(#[from] std::num::ParseIntError),
@@ -257,37 +257,38 @@ impl HashList {
 	pub const DOWNLOAD_PINS_ENDPOINT: &str =
 		"https://github.com/glacier-modding/Game-Hashes/releases/latest/download/pins.json";
 
-	/// Load the cached hash list from the user's local data directory, without checking for updates.
+	/// Get the path to glacier-commons's cache directory, where the hash list is stored.
+	/// This may not exist if [`Self::load_latest`] has never been called, or if the user has deleted it.
+	#[cfg(feature = "hash-list")]
+	pub fn cache_dir() -> Option<std::path::PathBuf> {
+		dirs::cache_dir().map(|x| x.join("glacier-commons"))
+	}
+
+	/// Load the cached hash list from the user's cache directory, without checking for updates.
 	/// If the cached hash list is missing or invalid, this will do nothing and return Ok.
 	#[cfg(feature = "hash-list")]
 	#[tryvial::try_fn]
 	pub fn load_cached(&self) -> Result<(), DownloadError> {
-		use std::fs;
-
-		let data_dir = dirs::data_local_dir()
-			.ok_or(DownloadError::NoDataDir)?
-			.join("glacier-commons");
-
-		let hash_list_path = data_dir.join("hash_list.sml");
-
-		let _ = fs::read(&hash_list_path)
-			.ok()
-			.and_then(|x| self.load_compressed(&x).ok());
+		let _ = std::fs::read(
+			Self::cache_dir()
+				.ok_or(DownloadError::NoCacheDir)?
+				.join("hash_list.sml")
+		)
+		.ok()
+		.and_then(|x| self.load_compressed(&x).ok());
 	}
 
-	/// Download, parse and cache the latest hash list version to the user's local data directory.
-	/// Will make a network request to check the latest version, and another to download it if the cached version is outdated or missing.
+	/// Download, parse and cache the latest hash list version to the user's cache directory.
+	/// Will make a network request to check the latest version, and another to download it (and the pins.json file) if the cached version is outdated or missing.
 	/// If the network requests fail, no error will be returned and the existing cached version (if any) will remain in use.
 	#[cfg(feature = "hash-list-download")]
 	#[tryvial::try_fn]
 	pub async fn load_latest(&self) -> Result<(), DownloadError> {
 		use std::fs;
 
-		let data_dir = dirs::data_local_dir()
-			.ok_or(DownloadError::NoDataDir)?
-			.join("glacier-commons");
+		let cache_dir = Self::cache_dir().ok_or(DownloadError::NoCacheDir)?;
 
-		let hash_list_path = data_dir.join("hash_list.sml");
+		let hash_list_path = cache_dir.join("hash_list.sml");
 
 		let _ = fs::read(&hash_list_path)
 			.ok()
@@ -306,8 +307,8 @@ impl HashList {
 					&& let Ok(data) = data.error_for_status()
 					&& let Ok(data) = data.bytes().await
 				{
-					fs::create_dir_all(&data_dir)?;
-					fs::write(data_dir.join("pins.json"), data)?;
+					fs::create_dir_all(&cache_dir)?;
+					fs::write(cache_dir.join("pins.json"), data)?;
 				}
 
 				if let Ok(data) = reqwest::get(Self::DOWNLOAD_ENDPOINT).await
@@ -316,7 +317,7 @@ impl HashList {
 				{
 					self.load_compressed(&data)?;
 
-					fs::create_dir_all(&data_dir)?;
+					fs::create_dir_all(&cache_dir)?;
 					fs::write(hash_list_path, data)?;
 				}
 			}
