@@ -13,6 +13,7 @@ use tryvial::try_fn;
 
 use crate::{
 	game::GlacierGame,
+	global,
 	hash_list::{CUSTOM_PATHS, HASH_LIST, HashData},
 	resource_type,
 	rpkg_tool::RpkgResourceMeta
@@ -167,13 +168,14 @@ impl Debug for RuntimeID {
 	}
 }
 
-/// For identifying platform-specific paths from the Hitman trilogy.
-#[static_init::dynamic]
-pub(crate) static PLATFORM_REGEX: Regex = Regex::new(&format!(
-	r"\.((?:{})_)([a-z0-9\-]+)$",
-	["pc", "macos", "ios", "orbis", "ps5", "durango", "scarlett", "izumo"].join("|")
-))
-.unwrap();
+global! {
+	/// For identifying platform-specific paths from the Hitman trilogy.
+	pub(crate) static PLATFORM_REGEX: Regex = Regex::new(&format!(
+		r"\.((?:{})_)([a-z0-9\-]+)$",
+		["pc", "macos", "ios", "orbis", "ps5", "durango", "scarlett", "izumo", "ounce"].join("|")
+	))
+	.unwrap();
+}
 
 impl RuntimeID {
 	const AGNOSTIC_FLAG: u64 = 1 << 63;

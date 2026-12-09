@@ -8,7 +8,10 @@ use arc_swap::ArcSwap;
 use ecow::EcoString;
 use identity_hash::IdentityHasher;
 
-use crate::metadata::{ResourceType, RuntimeID};
+use crate::{
+	global,
+	metadata::{ResourceType, RuntimeID}
+};
 
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
@@ -16,14 +19,16 @@ use serde::{Deserialize, Serialize};
 /// Because RuntimeID is just a wrapper over a u64 derived from an MD5 hash, there is sufficient entropy to simply use it directly for improved performance.
 type PassthroughHash = BuildHasherDefault<IdentityHasher<u64>>;
 
-#[static_init::dynamic]
-pub static HASH_LIST: HashList = HashList {
-	version: AtomicU32::new(0),
-	entries: ArcSwap::from_pointee(HashMap::default())
-};
+global! {
+	pub static HASH_LIST: HashList = HashList {
+		version: AtomicU32::new(0),
+		entries: ArcSwap::from_pointee(HashMap::default())
+	};
+}
 
-#[static_init::dynamic]
-pub static CUSTOM_PATHS: papaya::HashMap<RuntimeID, EcoString, PassthroughHash> = papaya::HashMap::default();
+global! {
+	pub static CUSTOM_PATHS: papaya::HashMap<RuntimeID, EcoString, PassthroughHash> = papaya::HashMap::default();
+}
 
 #[cfg(feature = "rune")]
 #[tryvial::try_fn]

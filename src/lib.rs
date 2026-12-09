@@ -27,3 +27,19 @@ pub mod __priv {
 	#[cfg(feature = "macros")]
 	pub use lhash::md5 as const_md5;
 }
+
+/// Generates a static variable that uses `static_init` on non-Wasm targets (for better performance) and `LazyLock` on Wasm (where `static_init` is unsuppported).
+macro_rules! global {
+    ($(#[$meta:meta])* $vis:vis static $name:ident: $ty:ty = $init:expr;) => {
+        #[cfg(not(target_family = "wasm"))]
+		$(#[$meta])*
+        #[static_init::dynamic]
+        $vis static $name: $ty = $init;
+
+        #[cfg(target_family = "wasm")]
+		$(#[$meta])*
+        $vis static $name: std::sync::LazyLock<$ty> = std::sync::LazyLock::new(|| $init);
+    };
+}
+
+pub(crate) use global;
