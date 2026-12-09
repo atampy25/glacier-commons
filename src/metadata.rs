@@ -439,11 +439,11 @@ impl<'de> Deserialize<'de> for ResourceReference {
 	feature = "rune",
 	rune_functions(
 		Self::r_default,
-		Self::from_any__meta,
+		Self::r_guess_format,
 		Self::from_legacy__meta,
-		Self::from_modern__meta,
+		Self::r_from_modern,
 		Self::as_legacy__meta,
-		Self::as_modern__meta
+		Self::r_as_modern
 	)
 )]
 #[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
@@ -555,19 +555,10 @@ impl Default for ReferenceFlags {
 	}
 }
 
-#[cfg(feature = "rune")]
-impl ReferenceFlags {
-	#[rune::function(path = Self::default)]
-	fn r_default() -> Self {
-		Self::default()
-	}
-}
-
 impl ReferenceFlags {
 	/// Try to guess the format of the given flag.
 	/// Will fail for some flags (including modern flags in H3 which use language codes)!
 	#[try_fn]
-	#[cfg_attr(feature = "rune", rune::function(keep, path = Self::guess_format))]
 	pub fn guess_format(flag: u8, languages: &[LanguageCode]) -> Option<Self> {
 		// First and fourth bits are padding in the legacy format
 		if flag & 0b0000_1001 != 0 {
@@ -620,7 +611,6 @@ impl ReferenceFlags {
 	}
 
 	#[try_fn]
-	#[cfg_attr(feature = "rune", rune::function(keep, path = Self::from_modern))]
 	pub fn from_modern(flag: u8, languages: &[LanguageCode]) -> Option<Self> {
 		Self {
 			reference_type: match flag & 0b1100_0000 {
@@ -659,7 +649,6 @@ impl ReferenceFlags {
 	}
 
 	#[try_fn]
-	#[cfg_attr(feature = "rune", rune::function(keep))]
 	pub fn as_modern(&self, languages: &[LanguageCode]) -> Option<u8> {
 		(match self.language {
 			Some(lang) => languages.iter().position(|&l| l == lang)? as u8,
@@ -674,6 +663,29 @@ impl ReferenceFlags {
 				ReferenceType::State => 1,
 				ReferenceType::EntityType => 0
 			}) << 0x6)
+	}
+}
+
+#[cfg(feature = "rune")]
+impl ReferenceFlags {
+	#[rune::function(path = Self::default)]
+	fn r_default() -> Self {
+		Self::default()
+	}
+
+	#[rune::function(path = Self::guess_format)]
+	fn r_guess_format(flag: u8, languages: Vec<LanguageCode>) -> Option<Self> {
+		Self::guess_format(flag, &languages)
+	}
+
+	#[rune::function(path = Self::from_modern)]
+	fn r_from_modern(flag: u8, languages: Vec<LanguageCode>) -> Option<Self> {
+		Self::from_modern(flag, &languages)
+	}
+
+	#[rune::function(instance, path = Self::as_modern)]
+	fn r_as_modern(&self, languages: Vec<LanguageCode>) -> Option<u8> {
+		self.as_modern(&languages)
 	}
 }
 
@@ -721,6 +733,27 @@ pub enum ReferenceType {
 #[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
 #[derive(PartialEq, Eq, Clone, Copy, Hash)]
 pub struct LanguageCode([NonZeroU8; 2]);
+
+#[cfg(feature = "specta")]
+impl specta::Type for LanguageCode {
+	fn definition(types: &mut specta::Types) -> specta::datatype::DataType {
+		String::definition(types)
+	}
+}
+
+#[cfg(feature = "schemars")]
+impl schemars::JsonSchema for LanguageCode {
+	fn schema_name() -> std::borrow::Cow<'static, str> {
+		"LanguageCode".into()
+	}
+
+	fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+		schemars::json_schema!({
+			"type": "string",
+			"pattern": "^[a-z]{2}$"
+		})
+	}
+}
 
 impl From<LanguageCode> for [NonZeroU8; 2] {
 	fn from(val: LanguageCode) -> Self {

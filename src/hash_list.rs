@@ -117,7 +117,7 @@ impl HashData {
 
 	fn rune_install(module: &mut rune::Module) -> Result<(), rune::ContextError> {
 		module.field_function(&rune::runtime::Protocol::GET, "path", |s: &Self| {
-			s.path.as_ref().map(|x| String::from(x))
+			s.path.as_ref().map(String::from)
 		})?;
 
 		module.field_function(
@@ -129,7 +129,7 @@ impl HashData {
 		)?;
 
 		module.field_function(&rune::runtime::Protocol::GET, "hint", |s: &Self| {
-			s.hint.as_ref().map(|x| String::from(x))
+			s.hint.as_ref().map(String::from)
 		})?;
 
 		module.field_function(
