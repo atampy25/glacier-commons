@@ -468,30 +468,18 @@ pub struct ReferenceFlags {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[derive(Deserialize)]
-#[serde(rename = "ReferenceFlags", untagged)]
+#[serde(rename = "ReferenceFlags")]
 #[derive(Debug, PartialEq, Eq, Clone, Hash)]
-pub enum ReferenceFlagsProxy {
-	New {
-		#[serde(default)]
-		#[serde(rename = "type")]
-		reference_type: ReferenceType,
+pub struct ReferenceFlagsProxy {
+	#[serde(default)]
+	#[serde(rename = "type")]
+	reference_type: ReferenceType,
 
-		#[serde(default)]
-		acquired: bool,
+	#[serde(default)]
+	acquired: bool,
 
-		language: Option<LanguageCode>
-	},
-
-	Old {
-		#[serde(default)]
-		#[serde(rename = "type")]
-		reference_type: ReferenceType,
-
-		#[serde(default)]
-		acquired: bool,
-
-		language_code: u8
-	}
+	language: Option<LanguageCode>,
+	language_code: Option<u8>
 }
 
 #[cfg(feature = "serde")]
@@ -500,25 +488,11 @@ impl TryFrom<ReferenceFlagsProxy> for ReferenceFlags {
 
 	#[try_fn]
 	fn try_from(value: ReferenceFlagsProxy) -> Result<Self, Self::Error> {
-		match value {
-			ReferenceFlagsProxy::New {
-				reference_type,
-				acquired,
-				language
-			} => ReferenceFlags {
-				reference_type,
-				acquired,
-				language
-			},
-
-			ReferenceFlagsProxy::Old {
-				reference_type,
-				acquired,
-				language_code
-			} => ReferenceFlags {
-				reference_type,
-				acquired,
-				language: if language_code == 0b0001_1111 {
+		ReferenceFlags {
+			reference_type: value.reference_type,
+			acquired: value.acquired,
+			language: if let Some(language_code) = value.language_code {
+				if language_code == 0b0001_1111 {
 					None
 				} else {
 					Some(
@@ -530,6 +504,8 @@ impl TryFrom<ReferenceFlagsProxy> for ReferenceFlags {
 						.unwrap()
 					)
 				}
+			} else {
+				value.language
 			}
 		}
 	}
@@ -652,7 +628,7 @@ impl ReferenceFlags {
 	pub fn as_modern(&self, languages: &[LanguageCode]) -> Option<u8> {
 		(match self.language {
 			Some(lang) => languages.iter().position(|&l| l == lang)? as u8,
-			_ => 0
+			_ => 0b_0001_1111
 		}) | ((self.acquired as u8) << 0x5)
 			| ((match self.reference_type {
 				ReferenceType::Install => 0,
