@@ -2,7 +2,7 @@ use std::{
 	borrow::Cow,
 	fmt::{Debug, Display},
 	io::{Cursor, Read, Seek, SeekFrom},
-	num::NonZeroU64,
+	num::{NonZeroU8, NonZeroU64},
 	str::{self, FromStr}
 };
 
@@ -40,7 +40,7 @@ pub fn rune_module() -> Result<rune::Module, rune::ContextError> {
 	module.ty::<MetadataCalculationError>()?;
 	module.ty::<FromRpkgResourceMetaError>()?;
 
-	#[cfg(any(feature = "rpkg-rs-1", feature = "rpkg-rs-2"))]
+	#[cfg(feature = "rpkg-rs")]
 	module.ty::<FromResourceInfoError>()?;
 
 	module
@@ -327,44 +327,22 @@ impl RuntimeID {
 	}
 }
 
-#[cfg(feature = "rpkg-rs-1")]
-impl TryFrom<rpkg_rs_1::resource::runtime_resource_id::RuntimeResourceID> for RuntimeID {
-	type Error = RuntimeIDFromHashError;
-
-	#[try_fn]
-	fn try_from(val: rpkg_rs_1::resource::runtime_resource_id::RuntimeResourceID) -> Result<Self, Self::Error> {
-		// TODO: We should be able to use the u64 directly instead of having to convert to/from a string.
-		RuntimeID::from_hash(&val.to_hex_string())?
-	}
-}
-
-#[cfg(feature = "rpkg-rs-1")]
-impl TryFrom<&rpkg_rs_1::resource::runtime_resource_id::RuntimeResourceID> for RuntimeID {
-	type Error = RuntimeIDFromHashError;
-
-	#[try_fn]
-	fn try_from(val: &rpkg_rs_1::resource::runtime_resource_id::RuntimeResourceID) -> Result<Self, Self::Error> {
-		// TODO: We should be able to use the u64 directly instead of having to convert to/from a string.
-		RuntimeID::from_hash(&val.to_hex_string())?
-	}
-}
-
-#[cfg(feature = "rpkg-rs-2")]
-impl TryFrom<rpkg_rs_2::resource::runtime_resource_id::RuntimeResourceID> for RuntimeID {
+#[cfg(feature = "rpkg-rs")]
+impl TryFrom<rpkg_rs::resource::runtime_resource_id::RuntimeResourceID> for RuntimeID {
 	type Error = FromU64Error;
 
 	#[try_fn]
-	fn try_from(val: rpkg_rs_2::resource::runtime_resource_id::RuntimeResourceID) -> Result<Self, Self::Error> {
+	fn try_from(val: rpkg_rs::resource::runtime_resource_id::RuntimeResourceID) -> Result<Self, Self::Error> {
 		RuntimeID::from_u64(val.into())?
 	}
 }
 
-#[cfg(feature = "rpkg-rs-2")]
-impl TryFrom<&rpkg_rs_2::resource::runtime_resource_id::RuntimeResourceID> for RuntimeID {
+#[cfg(feature = "rpkg-rs")]
+impl TryFrom<&rpkg_rs::resource::runtime_resource_id::RuntimeResourceID> for RuntimeID {
 	type Error = FromU64Error;
 
 	#[try_fn]
-	fn try_from(val: &rpkg_rs_2::resource::runtime_resource_id::RuntimeResourceID) -> Result<Self, Self::Error> {
+	fn try_from(val: &rpkg_rs::resource::runtime_resource_id::RuntimeResourceID) -> Result<Self, Self::Error> {
 		RuntimeID::from_u64((*val).into())?
 	}
 }
@@ -452,7 +430,7 @@ impl<'de> Deserialize<'de> for ResourceReference {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase", try_from = "ReferenceFlagsProxy"))]
 #[cfg_attr(feature = "rune", derive(better_rune_derive::Any))]
 #[cfg_attr(feature = "rune", rune(item = ::glacier_commons::metadata))]
 #[cfg_attr(feature = "rune", rune_derive(DEBUG_FMT, PARTIAL_EQ, EQ, CLONE))]
@@ -481,15 +459,85 @@ pub struct ReferenceFlags {
 	#[cfg_attr(feature = "rune", rune(get, set))]
 	pub acquired: bool,
 
-	#[cfg_attr(feature = "serde", serde(default = "all_ones"))]
-	#[cfg_attr(feature = "serde", serde(skip_serializing_if = "is_all_ones"))]
+	#[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
 	#[cfg_attr(feature = "rune", rune(get, set))]
-	pub language_code: u8
+	pub language: Option<LanguageCode>
+}
+
+#[cfg(feature = "serde")]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[derive(Deserialize)]
+#[serde(rename = "ReferenceFlags", untagged)]
+#[derive(Debug, PartialEq, Eq, Clone, Hash)]
+pub enum ReferenceFlagsProxy {
+	New {
+		#[serde(default)]
+		#[serde(rename = "type")]
+		reference_type: ReferenceType,
+
+		#[serde(default)]
+		acquired: bool,
+
+		language: Option<LanguageCode>
+	},
+
+	Old {
+		#[serde(default)]
+		#[serde(rename = "type")]
+		reference_type: ReferenceType,
+
+		#[serde(default)]
+		acquired: bool,
+
+		language_code: u8
+	}
+}
+
+#[cfg(feature = "serde")]
+impl TryFrom<ReferenceFlagsProxy> for ReferenceFlags {
+	type Error = &'static str;
+
+	#[try_fn]
+	fn try_from(value: ReferenceFlagsProxy) -> Result<Self, Self::Error> {
+		match value {
+			ReferenceFlagsProxy::New {
+				reference_type,
+				acquired,
+				language
+			} => ReferenceFlags {
+				reference_type,
+				acquired,
+				language
+			},
+
+			ReferenceFlagsProxy::Old {
+				reference_type,
+				acquired,
+				language_code
+			} => ReferenceFlags {
+				reference_type,
+				acquired,
+				language: if language_code == 0b0001_1111 {
+					None
+				} else {
+					Some(
+						LanguageCode::from_str(
+							["xx", "en", "fr", "it", "de", "es", "ru", "cn", "tc", "jp"]
+								.get(language_code as usize)
+								.ok_or("unknown language code")?
+						)
+						.unwrap()
+					)
+				}
+			}
+		}
+	}
 }
 
 #[cfg(feature = "serde")]
 fn is_default_flags(val: &ReferenceFlags) -> bool {
-	val.reference_type == ReferenceType::Install && !val.acquired && val.language_code == 0b0001_1111
+	val.reference_type == ReferenceType::Install && !val.acquired && val.language.is_none()
 }
 
 #[cfg(feature = "serde")]
@@ -497,22 +545,12 @@ fn is_false(val: &bool) -> bool {
 	!val
 }
 
-#[cfg(feature = "serde")]
-fn all_ones() -> u8 {
-	0b0001_1111
-}
-
-#[cfg(feature = "serde")]
-fn is_all_ones(val: &u8) -> bool {
-	*val == 0b0001_1111
-}
-
 impl Default for ReferenceFlags {
 	fn default() -> Self {
 		Self {
 			reference_type: ReferenceType::Install,
 			acquired: false,
-			language_code: 0b0001_1111
+			language: None
 		}
 	}
 }
@@ -526,11 +564,14 @@ impl ReferenceFlags {
 }
 
 impl ReferenceFlags {
-	#[cfg_attr(feature = "rune", rune::function(keep, path = Self::from_any))]
-	pub fn from_any(flag: u8) -> Self {
+	/// Try to guess the format of the given flag.
+	/// Will fail for some flags (including modern flags in H3 which use language codes)!
+	#[try_fn]
+	#[cfg_attr(feature = "rune", rune::function(keep, path = Self::guess_format))]
+	pub fn guess_format(flag: u8, languages: &[LanguageCode]) -> Option<Self> {
 		// First and fourth bits are padding in the legacy format
 		if flag & 0b0000_1001 != 0 {
-			Self::from_modern(flag)
+			Self::from_modern(flag, languages)?
 		} else {
 			let install_dependency = flag & 0b1000_0000 == 0b1000_0000;
 			let media_streamed = flag & 0b0100_0000 == 0b0100_0000;
@@ -543,7 +584,7 @@ impl ReferenceFlags {
 				|| state_streamed && type_of_streaming_entity
 				|| media_streamed && type_of_streaming_entity
 			{
-				Self::from_modern(flag)
+				Self::from_modern(flag, languages)?
 			} else {
 				Self::from_legacy(flag)
 			}
@@ -574,12 +615,13 @@ impl ReferenceFlags {
 				ReferenceType::Normal
 			},
 			acquired: runtime_acquired,
-			language_code: 0x1F
+			language: None
 		}
 	}
 
+	#[try_fn]
 	#[cfg_attr(feature = "rune", rune::function(keep, path = Self::from_modern))]
-	pub fn from_modern(flag: u8) -> Self {
+	pub fn from_modern(flag: u8, languages: &[LanguageCode]) -> Option<Self> {
 		Self {
 			reference_type: match flag & 0b1100_0000 {
 				0b0000_0000 => ReferenceType::Install,
@@ -589,7 +631,11 @@ impl ReferenceFlags {
 				_ => ReferenceType::Normal
 			},
 			acquired: (flag & 0b0010_0000) != 0,
-			language_code: flag & 0b0001_1111
+			language: if flag & 0b0001_1111 == 0b0001_1111 {
+				None
+			} else {
+				Some(languages.get((flag & 0b0001_1111) as usize).copied()?)
+			}
 		}
 	}
 
@@ -612,10 +658,13 @@ impl ReferenceFlags {
 		flag
 	}
 
+	#[try_fn]
 	#[cfg_attr(feature = "rune", rune::function(keep))]
-	pub fn as_modern(&self) -> u8 {
-		self.language_code
-			| ((self.acquired as u8) << 0x5)
+	pub fn as_modern(&self, languages: &[LanguageCode]) -> Option<u8> {
+		(match self.language {
+			Some(lang) => languages.iter().position(|&l| l == lang)? as u8,
+			_ => 0
+		}) | ((self.acquired as u8) << 0x5)
 			| ((match self.reference_type {
 				ReferenceType::Install => 0,
 				ReferenceType::Normal => 1,
@@ -659,6 +708,164 @@ pub enum ReferenceType {
 
 	#[cfg_attr(feature = "rune", rune(constructor))]
 	EntityType // same as Install in modern format
+}
+
+#[cfg_attr(
+	feature = "serde",
+	derive(serde_with::SerializeDisplay, serde_with::DeserializeFromStr)
+)]
+#[cfg_attr(feature = "rune", derive(better_rune_derive::Any))]
+#[cfg_attr(feature = "rune", rune(item = ::glacier_commons::metadata))]
+#[cfg_attr(feature = "rune", rune_functions(Self::r_from_str, Self::r_to_string))]
+#[cfg_attr(feature = "rune", rune_derive(DISPLAY_FMT, DEBUG_FMT, PARTIAL_EQ, EQ, CLONE))]
+#[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+#[derive(PartialEq, Eq, Clone, Copy, Hash)]
+pub struct LanguageCode([NonZeroU8; 2]);
+
+impl From<LanguageCode> for [NonZeroU8; 2] {
+	fn from(val: LanguageCode) -> Self {
+		val.0
+	}
+}
+
+impl From<LanguageCode> for [u8; 2] {
+	fn from(val: LanguageCode) -> Self {
+		val.0.map(|x| x.get())
+	}
+}
+
+impl From<LanguageCode> for Vec<u8> {
+	fn from(val: LanguageCode) -> Self {
+		val.0.map(|x| x.get()).into()
+	}
+}
+
+#[derive(Error, Debug)]
+#[cfg_attr(feature = "rune", derive(better_rune_derive::Any))]
+#[cfg_attr(feature = "rune", rune(item = ::glacier_commons::metadata))]
+#[cfg_attr(feature = "rune", rune_derive(DISPLAY_FMT, DEBUG_FMT))]
+pub enum LanguageCodeError {
+	#[error("invalid length")]
+	InvalidLength,
+
+	#[error("invalid UTF-8: {0}")]
+	InvalidString(#[from] std::string::FromUtf8Error)
+}
+
+impl FromStr for LanguageCode {
+	type Err = LanguageCodeError;
+
+	fn from_str(s: &str) -> Result<Self, Self::Err> {
+		LanguageCode::try_from(s)
+	}
+}
+
+impl TryFrom<String> for LanguageCode {
+	type Error = LanguageCodeError;
+
+	#[try_fn]
+	fn try_from(value: String) -> Result<Self, Self::Error> {
+		LanguageCode(
+			value
+				.as_bytes()
+				.iter()
+				.filter_map(|&x| NonZeroU8::new(x))
+				.collect::<Vec<_>>()
+				.try_into()
+				.map_err(|_| LanguageCodeError::InvalidLength)?
+		)
+	}
+}
+
+impl TryFrom<&str> for LanguageCode {
+	type Error = LanguageCodeError;
+
+	#[try_fn]
+	fn try_from(value: &str) -> Result<Self, Self::Error> {
+		LanguageCode(
+			value
+				.as_bytes()
+				.iter()
+				.filter_map(|&x| NonZeroU8::new(x))
+				.collect::<Vec<_>>()
+				.try_into()
+				.map_err(|_| LanguageCodeError::InvalidLength)?
+		)
+	}
+}
+
+impl From<LanguageCode> for String {
+	fn from(val: LanguageCode) -> Self {
+		// SAFETY: All constructors ensure that the bytes are valid UTF-8
+		unsafe { String::from_utf8_unchecked(val.into()) }
+	}
+}
+
+impl TryFrom<[u8; 2]> for LanguageCode {
+	type Error = LanguageCodeError;
+
+	#[try_fn]
+	fn try_from(val: [u8; 2]) -> Result<Self, Self::Error> {
+		String::from_utf8(val.to_vec()).map_err(LanguageCodeError::InvalidString)?;
+
+		LanguageCode(
+			val.iter()
+				.filter_map(|&x| NonZeroU8::new(x))
+				.collect::<Vec<_>>()
+				.try_into()
+				.map_err(|_| LanguageCodeError::InvalidLength)?
+		)
+	}
+}
+
+impl AsRef<str> for LanguageCode {
+	fn as_ref(&self) -> &str {
+		// SAFETY: All constructors ensure that the bytes are valid UTF-8. NonZeroU8 is repr(transparent) so we can cast to &[u8].
+		unsafe { str::from_utf8_unchecked(std::slice::from_raw_parts(self.0.as_ptr() as *const u8, self.0.len())) }
+	}
+}
+
+impl Debug for LanguageCode {
+	fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+		write!(f, "{}", self.as_ref())
+	}
+}
+
+impl Display for LanguageCode {
+	fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+		write!(f, "{}", self.as_ref())
+	}
+}
+
+impl PartialEq<str> for LanguageCode {
+	fn eq(&self, other: &str) -> bool {
+		self.as_ref() == other
+	}
+}
+
+impl PartialEq<&str> for LanguageCode {
+	fn eq(&self, other: &&str) -> bool {
+		self.as_ref() == *other
+	}
+}
+
+impl PartialEq<String> for LanguageCode {
+	fn eq(&self, other: &String) -> bool {
+		self.as_ref() == other
+	}
+}
+
+#[cfg(feature = "rune")]
+impl LanguageCode {
+	#[rune::function(path = Self::from_str)]
+	fn r_from_str(s: &str) -> Result<Self, LanguageCodeError> {
+		Self::try_from(s)
+	}
+
+	#[rune::function(instance, path = Self::to_string)]
+	fn r_to_string(&self) -> String {
+		(*self).into()
+	}
 }
 
 /// Core information about a resource.
@@ -748,7 +955,7 @@ impl ResourceMetadata {
 
 			"FXAS" | "MJBA" | "MRTN" | "MRTR" | "SCDA" => data.len() as u32,
 
-			"PREL" => data.len().checked_sub(0x10).unwrap_or(0) as u32,
+			"PREL" => data.len().saturating_sub(0x10) as u32,
 
 			"YSHP" => ((data.len() as f64) * 1.5) as u32,
 
@@ -825,6 +1032,7 @@ impl ResourceMetadata {
 
 #[cfg(feature = "serde")]
 #[derive(Serialize, Deserialize)]
+#[serde(rename = "ResourceMetadata")]
 struct ResourceMetadataProxy {
 	id: RuntimeID,
 
@@ -899,7 +1107,7 @@ pub struct ExtendedResourceMetadata {
 )]
 #[cfg_attr(feature = "rune", derive(better_rune_derive::Any))]
 #[cfg_attr(feature = "rune", rune(item = ::glacier_commons::metadata))]
-#[cfg_attr(feature = "rune", rune_functions(Self::r_from_str, Self::r_as_string))]
+#[cfg_attr(feature = "rune", rune_functions(Self::r_from_str, Self::r_to_string))]
 #[cfg_attr(feature = "rune", rune_derive(DISPLAY_FMT, DEBUG_FMT, PARTIAL_EQ, EQ, CLONE))]
 #[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
 #[derive(PartialEq, Eq, Clone, Copy, Hash)]
@@ -1348,8 +1556,8 @@ impl ResourceType {
 		Self::try_from(s)
 	}
 
-	#[rune::function(instance, path = Self::as_string)]
-	fn r_as_string(&self) -> String {
+	#[rune::function(instance, path = Self::to_string)]
+	fn r_to_string(&self) -> String {
 		(*self).into()
 	}
 }
@@ -1406,14 +1614,19 @@ impl ResourceMetadata {
 #[cfg_attr(feature = "rune", rune_derive(DISPLAY_FMT, DEBUG_FMT))]
 pub enum FromRpkgResourceMetaError {
 	#[error("invalid flag: {0}")]
-	InvalidFlag(#[from] std::num::ParseIntError)
+	InvalidFlag(#[from] std::num::ParseIntError),
+
+	#[error("no such language: {0}")]
+	InvalidLanguage(u8)
 }
 
-impl TryFrom<RpkgResourceMeta> for ResourceMetadata {
-	type Error = FromRpkgResourceMetaError;
-
+impl ResourceMetadata {
 	#[try_fn]
-	fn try_from(meta: RpkgResourceMeta) -> Result<Self, Self::Error> {
+	pub fn from_rpkg_tool(
+		meta: RpkgResourceMeta,
+		use_legacy_flags: bool,
+		languages: &[LanguageCode]
+	) -> Result<Self, FromRpkgResourceMetaError> {
 		Self {
 			id: meta.hash_value,
 			resource_type: meta.hash_resource_type,
@@ -1425,50 +1638,40 @@ impl TryFrom<RpkgResourceMeta> for ResourceMetadata {
 				.map(|x| {
 					Ok(ResourceReference {
 						resource: x.hash,
-						flags: ReferenceFlags::from_any(
-							u8::from_str_radix(&x.flag, 16).map_err(FromRpkgResourceMetaError::InvalidFlag)?
-						)
+						flags: {
+							let flag =
+								u8::from_str_radix(&x.flag, 16).map_err(FromRpkgResourceMetaError::InvalidFlag)?;
+
+							if use_legacy_flags {
+								ReferenceFlags::from_legacy(flag)
+							} else {
+								ReferenceFlags::from_modern(flag, languages)
+									.ok_or(FromRpkgResourceMetaError::InvalidLanguage(flag & 0b0001_1111))?
+							}
+						}
 					})
 				})
-				.collect::<Result<_, Self::Error>>()?
+				.collect::<Result<_, FromRpkgResourceMetaError>>()?
 		}
 	}
 }
 
-impl TryFrom<RpkgResourceMeta> for ExtendedResourceMetadata {
-	type Error = FromRpkgResourceMetaError;
-
+impl ExtendedResourceMetadata {
 	#[try_fn]
-	fn try_from(meta: RpkgResourceMeta) -> Result<Self, Self::Error> {
+	pub fn from_rpkg_tool(
+		meta: RpkgResourceMeta,
+		use_legacy_flags: bool,
+		languages: &[LanguageCode]
+	) -> Result<Self, FromRpkgResourceMetaError> {
 		Self {
-			core_info: ResourceMetadata {
-				id: meta.hash_value,
-				resource_type: meta.hash_resource_type,
-				compressed: meta.hash_size & 0x7FFFFFFF != 0,
-				scrambled: meta.hash_size & 0x80000000 == 0x80000000,
-				references: meta
-					.hash_reference_data
-					.into_iter()
-					.map(|x| {
-						Ok(ResourceReference {
-							resource: x.hash,
-							flags: ReferenceFlags::from_any(
-								u8::from_str_radix(&x.flag, 16).map_err(FromRpkgResourceMetaError::InvalidFlag)?
-							)
-						})
-					})
-					.collect::<Result<_, Self::Error>>()?
-			},
 			system_memory_requirement: meta.hash_size_in_memory,
-			video_memory_requirement: meta.hash_size_in_video_memory
+			video_memory_requirement: meta.hash_size_in_video_memory,
+			core_info: ResourceMetadata::from_rpkg_tool(meta, use_legacy_flags, languages)?
 		}
 	}
 }
 
-#[cfg(feature = "rpkg-rs-1")]
-use rpkg_rs_1::resource::resource_info::ResourceInfo;
-
-#[cfg(any(feature = "rpkg-rs-1", feature = "rpkg-rs-2"))]
+#[cfg(feature = "rpkg-rs")]
 #[derive(Error, Debug)]
 #[cfg_attr(feature = "rune", derive(better_rune_derive::Any))]
 #[cfg_attr(feature = "rune", rune(item = ::glacier_commons::metadata))]
@@ -1478,56 +1681,19 @@ pub enum FromResourceInfoError {
 	InvalidID(#[from] FromU64Error),
 
 	#[error("invalid resource type")]
-	InvalidResourceType
+	InvalidResourceType,
+
+	#[error("invalid language")]
+	InvalidLanguage
 }
 
-#[cfg(feature = "rpkg-rs-1")]
-impl TryFrom<&ResourceInfo> for ExtendedResourceMetadata {
-	type Error = FromResourceInfoError;
-
+#[cfg(feature = "rpkg-rs")]
+impl ResourceMetadata {
 	#[try_fn]
-	fn try_from(info: &ResourceInfo) -> Result<ExtendedResourceMetadata, Self::Error> {
-		ExtendedResourceMetadata {
-			core_info: ResourceMetadata {
-				id: RuntimeID::try_from(*info.rrid()).map_err(FromResourceInfoError::InvalidID)?,
-				resource_type: info.data_type().try_into().unwrap(),
-				references: info
-					.references()
-					.iter()
-					.map(|(id, flags)| {
-						Ok::<_, Self::Error>(ResourceReference {
-							resource: RuntimeID::try_from(*id).map_err(FromResourceInfoError::InvalidID)?,
-							flags: ReferenceFlags {
-								reference_type: match flags.reference_type() {
-									rpkg_rs_1::resource::resource_package::ReferenceType::INSTALL => {
-										ReferenceType::Install
-									}
-									rpkg_rs_1::resource::resource_package::ReferenceType::NORMAL => {
-										ReferenceType::Normal
-									}
-									rpkg_rs_1::resource::resource_package::ReferenceType::WEAK => ReferenceType::Weak
-								},
-								acquired: flags.is_acquired(),
-								language_code: flags.language_code()
-							}
-						})
-					})
-					.collect::<Result<_, _>>()?,
-				compressed: info.is_compressed(),
-				scrambled: info.is_scrambled()
-			},
-			system_memory_requirement: info.system_memory_requirement(),
-			video_memory_requirement: info.video_memory_requirement()
-		}
-	}
-}
-
-#[cfg(feature = "rpkg-rs-1")]
-impl TryFrom<&ResourceInfo> for ResourceMetadata {
-	type Error = FromResourceInfoError;
-
-	#[try_fn]
-	fn try_from(info: &ResourceInfo) -> Result<ResourceMetadata, Self::Error> {
+	pub fn from_rpkg_rs(
+		info: &rpkg_rs::resource::resource_info::ResourceInfo,
+		languages: &[LanguageCode]
+	) -> Result<Self, FromResourceInfoError> {
 		ResourceMetadata {
 			id: RuntimeID::try_from(*info.rrid()).map_err(FromResourceInfoError::InvalidID)?,
 			resource_type: info.data_type().try_into().unwrap(),
@@ -1535,17 +1701,10 @@ impl TryFrom<&ResourceInfo> for ResourceMetadata {
 				.references()
 				.iter()
 				.map(|(id, flags)| {
-					Ok::<_, Self::Error>(ResourceReference {
+					Ok::<_, FromResourceInfoError>(ResourceReference {
 						resource: RuntimeID::try_from(*id).map_err(FromResourceInfoError::InvalidID)?,
-						flags: ReferenceFlags {
-							reference_type: match flags.reference_type() {
-								rpkg_rs_1::resource::resource_package::ReferenceType::INSTALL => ReferenceType::Install,
-								rpkg_rs_1::resource::resource_package::ReferenceType::NORMAL => ReferenceType::Normal,
-								rpkg_rs_1::resource::resource_package::ReferenceType::WEAK => ReferenceType::Weak
-							},
-							acquired: flags.is_acquired(),
-							language_code: flags.language_code()
-						}
+						flags: ReferenceFlags::from_rpkg_rs(*flags, languages)
+							.ok_or(FromResourceInfoError::InvalidLanguage)?
 					})
 				})
 				.collect::<Result<_, _>>()?,
@@ -1555,87 +1714,34 @@ impl TryFrom<&ResourceInfo> for ResourceMetadata {
 	}
 }
 
-#[cfg(feature = "rpkg-rs-2")]
-impl TryFrom<&rpkg_rs_2::resource::resource_info::ResourceInfo> for ExtendedResourceMetadata {
-	type Error = FromResourceInfoError;
-
+#[cfg(feature = "rpkg-rs")]
+impl ExtendedResourceMetadata {
 	#[try_fn]
-	fn try_from(
-		info: &rpkg_rs_2::resource::resource_info::ResourceInfo
-	) -> Result<ExtendedResourceMetadata, Self::Error> {
-		ExtendedResourceMetadata {
-			core_info: ResourceMetadata {
-				id: RuntimeID::try_from(*info.rrid()).map_err(FromResourceInfoError::InvalidID)?,
-				resource_type: info.data_type().try_into().unwrap(),
-				references: info
-					.references()
-					.iter()
-					.map(|(id, flags)| {
-						Ok::<_, Self::Error>(ResourceReference {
-							resource: RuntimeID::try_from(*id).map_err(FromResourceInfoError::InvalidID)?,
-							flags: flags.into()
-						})
-					})
-					.collect::<Result<_, _>>()?,
-				compressed: info.is_compressed(),
-				scrambled: info.is_scrambled()
-			},
+	pub fn from_rpkg_rs(
+		info: &rpkg_rs::resource::resource_info::ResourceInfo,
+		languages: &[LanguageCode]
+	) -> Result<Self, FromResourceInfoError> {
+		Self {
+			core_info: ResourceMetadata::from_rpkg_rs(info, languages)?,
 			system_memory_requirement: info.system_memory_requirement(),
 			video_memory_requirement: info.video_memory_requirement()
 		}
 	}
 }
 
-#[cfg(feature = "rpkg-rs-2")]
-impl TryFrom<&rpkg_rs_2::resource::resource_info::ResourceInfo> for ResourceMetadata {
-	type Error = FromResourceInfoError;
-
-	#[try_fn]
-	fn try_from(info: &rpkg_rs_2::resource::resource_info::ResourceInfo) -> Result<ResourceMetadata, Self::Error> {
-		ResourceMetadata {
-			id: RuntimeID::try_from(*info.rrid()).map_err(FromResourceInfoError::InvalidID)?,
-			resource_type: info.data_type().try_into().unwrap(),
-			references: info
-				.references()
-				.iter()
-				.map(|(id, flags)| {
-					Ok::<_, Self::Error>(ResourceReference {
-						resource: RuntimeID::try_from(*id).map_err(FromResourceInfoError::InvalidID)?,
-						flags: flags.into()
-					})
-				})
-				.collect::<Result<_, _>>()?,
-			compressed: info.is_compressed(),
-			scrambled: info.is_scrambled()
-		}
-	}
-}
-
-#[cfg(feature = "rpkg-rs-2")]
-impl From<rpkg_rs_2::resource::resource_package::ResourceReferenceFlags> for ReferenceFlags {
-	fn from(flags: rpkg_rs_2::resource::resource_package::ResourceReferenceFlags) -> Self {
+#[cfg(feature = "rpkg-rs")]
+impl ReferenceFlags {
+	pub fn from_rpkg_rs(
+		flags: rpkg_rs::resource::resource_package::ResourceReferenceFlags,
+		languages: &[LanguageCode]
+	) -> Option<Self> {
 		match flags {
-			rpkg_rs_2::resource::resource_package::ResourceReferenceFlags::Legacy(_) => {
-				Self::from_legacy(flags.as_byte())
+			rpkg_rs::resource::resource_package::ResourceReferenceFlags::Legacy(_) => {
+				Some(Self::from_legacy(flags.as_byte()))
 			}
 
-			rpkg_rs_2::resource::resource_package::ResourceReferenceFlags::Standard(_) => {
-				Self::from_modern(flags.as_byte())
-			}
-		}
-	}
-}
-
-#[cfg(feature = "rpkg-rs-2")]
-impl From<&rpkg_rs_2::resource::resource_package::ResourceReferenceFlags> for ReferenceFlags {
-	fn from(flags: &rpkg_rs_2::resource::resource_package::ResourceReferenceFlags) -> Self {
-		match flags {
-			rpkg_rs_2::resource::resource_package::ResourceReferenceFlags::Legacy(_) => {
-				Self::from_legacy(flags.as_byte())
-			}
-
-			rpkg_rs_2::resource::resource_package::ResourceReferenceFlags::Standard(_) => {
-				Self::from_modern(flags.as_byte())
+			rpkg_rs::resource::resource_package::ResourceReferenceFlags::Standard(_) => {
+				Self::from_modern(flags.as_byte(), languages)
 			}
 		}
 	}

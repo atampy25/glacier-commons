@@ -5,7 +5,8 @@ use thiserror::Error;
 use tryvial::try_fn;
 
 use crate::metadata::{
-	ExtendedResourceMetadata, FromU64Error, ResourceType, ResourceTypeError, RuntimeID, RuntimeIDFromHashError
+	ExtendedResourceMetadata, FromU64Error, LanguageCode, ResourceType, ResourceTypeError, RuntimeID,
+	RuntimeIDFromHashError
 };
 
 #[cfg(feature = "serde")]
@@ -239,7 +240,13 @@ impl RpkgResourceMeta {
 		data
 	}
 
-	pub fn from_resource_metadata(metadata: ExtendedResourceMetadata, use_legacy_flags: bool) -> Self {
+	/// Will return none if a reference has an unknown language.
+	#[try_fn]
+	pub fn from_resource_metadata(
+		metadata: ExtendedResourceMetadata,
+		use_legacy_flags: bool,
+		languages: &[LanguageCode]
+	) -> Option<Self> {
 		RpkgResourceMeta {
 			hash_offset: 0,
 			hash_size: if metadata.core_info.compressed { 1000 } else { 0 }
@@ -254,18 +261,20 @@ impl RpkgResourceMeta {
 				.core_info
 				.references
 				.iter()
-				.map(|reference| RpkgResourceReference {
-					flag: eco_format!(
-						"{:02X}",
-						if use_legacy_flags {
-							reference.flags.as_legacy()
-						} else {
-							reference.flags.as_modern()
-						}
-					),
-					hash: reference.resource
+				.map(|reference| {
+					Some(RpkgResourceReference {
+						flag: eco_format!(
+							"{:02X}",
+							if use_legacy_flags {
+								reference.flags.as_legacy()
+							} else {
+								reference.flags.as_modern(languages)?
+							}
+						),
+						hash: reference.resource
+					})
 				})
-				.collect(),
+				.collect::<Option<_>>()?,
 			hash_reference_table_size: match &metadata.core_info.references.len() {
 				0 => 0x0,
 				n => 0x4 + (*n as u32 * 0x9)
@@ -275,15 +284,12 @@ impl RpkgResourceMeta {
 	}
 }
 
-#[cfg(feature = "rpkg-rs-1")]
-use rpkg_rs_1::resource::{resource_info::ResourceInfo, resource_package::ResourceReferenceFlags};
-
-#[cfg(feature = "rpkg-rs-1")]
-impl TryFrom<ResourceInfo> for RpkgResourceMeta {
+#[cfg(feature = "rpkg-rs")]
+impl TryFrom<rpkg_rs::resource::resource_info::ResourceInfo> for RpkgResourceMeta {
 	type Error = RpkgInteropError;
 
 	#[try_fn]
-	fn try_from(info: ResourceInfo) -> Result<RpkgResourceMeta> {
+	fn try_from(info: rpkg_rs::resource::resource_info::ResourceInfo) -> Result<RpkgResourceMeta> {
 		RpkgResourceMeta {
 			hash_offset: info.data_offset(),
 			hash_size: info.compressed_size().unwrap_or(0) | (if info.is_scrambled() { 0x80000000 } else { 0x0 }),
@@ -301,83 +307,8 @@ impl TryFrom<ResourceInfo> for RpkgResourceMeta {
 						flag: eco_format!(
 							"{:02X}",
 							match flag {
-								ResourceReferenceFlags::Legacy(x) => x.into_bits(),
-								ResourceReferenceFlags::Standard(x) => x.into_bits()
-							}
-						),
-						hash: hash.try_into()?
-					})
-				})
-				.collect::<Result<_>>()?,
-			hash_reference_table_size: info.reference_chunk_size() as u32,
-			hash_reference_table_dummy: info.states_chunk_size() as u32
-		}
-	}
-}
-
-#[cfg(feature = "rpkg-rs-1")]
-impl TryFrom<&ResourceInfo> for RpkgResourceMeta {
-	type Error = RpkgInteropError;
-
-	#[try_fn]
-	fn try_from(info: &ResourceInfo) -> Result<RpkgResourceMeta> {
-		RpkgResourceMeta {
-			hash_offset: info.data_offset(),
-			hash_size: info.compressed_size().unwrap_or(0) | (if info.is_scrambled() { 0x80000000 } else { 0x0 }),
-			hash_size_final: info.size(),
-			hash_value: info.rrid().try_into()?,
-			hash_path: None,
-			hash_size_in_memory: info.system_memory_requirement(),
-			hash_size_in_video_memory: info.video_memory_requirement(),
-			hash_resource_type: info.data_type().try_into()?,
-			hash_reference_data: info
-				.references()
-				.iter()
-				.map(|(hash, flag)| {
-					Ok(RpkgResourceReference {
-						flag: eco_format!(
-							"{:02X}",
-							match flag {
-								ResourceReferenceFlags::Legacy(x) => x.into_bits(),
-								ResourceReferenceFlags::Standard(x) => x.into_bits()
-							}
-						),
-						hash: hash.try_into()?
-					})
-				})
-				.collect::<Result<_>>()?,
-			hash_reference_table_size: info.reference_chunk_size() as u32,
-			hash_reference_table_dummy: info.states_chunk_size() as u32
-		}
-	}
-}
-
-#[cfg(feature = "rpkg-rs-2")]
-impl TryFrom<rpkg_rs_2::resource::resource_info::ResourceInfo> for RpkgResourceMeta {
-	type Error = RpkgInteropError;
-
-	#[try_fn]
-	fn try_from(info: rpkg_rs_2::resource::resource_info::ResourceInfo) -> Result<RpkgResourceMeta> {
-		RpkgResourceMeta {
-			hash_offset: info.data_offset(),
-			hash_size: info.compressed_size().unwrap_or(0) | (if info.is_scrambled() { 0x80000000 } else { 0x0 }),
-			hash_size_final: info.size(),
-			hash_value: info.rrid().try_into()?,
-			hash_path: None,
-			hash_size_in_memory: info.system_memory_requirement(),
-			hash_size_in_video_memory: info.video_memory_requirement(),
-			hash_resource_type: info.data_type().try_into()?,
-			hash_reference_data: info
-				.references()
-				.iter()
-				.map(|(hash, flag)| {
-					Ok(RpkgResourceReference {
-						flag: eco_format!(
-							"{:02X}",
-							match flag {
-								rpkg_rs_2::resource::resource_package::ResourceReferenceFlags::Legacy(x) =>
-									x.into_bits(),
-								rpkg_rs_2::resource::resource_package::ResourceReferenceFlags::Standard(x) =>
+								rpkg_rs::resource::resource_package::ResourceReferenceFlags::Legacy(x) => x.into_bits(),
+								rpkg_rs::resource::resource_package::ResourceReferenceFlags::Standard(x) =>
 									x.into_bits(),
 							}
 						),
@@ -391,12 +322,12 @@ impl TryFrom<rpkg_rs_2::resource::resource_info::ResourceInfo> for RpkgResourceM
 	}
 }
 
-#[cfg(feature = "rpkg-rs-2")]
-impl TryFrom<&rpkg_rs_2::resource::resource_info::ResourceInfo> for RpkgResourceMeta {
+#[cfg(feature = "rpkg-rs")]
+impl TryFrom<&rpkg_rs::resource::resource_info::ResourceInfo> for RpkgResourceMeta {
 	type Error = RpkgInteropError;
 
 	#[try_fn]
-	fn try_from(info: &rpkg_rs_2::resource::resource_info::ResourceInfo) -> Result<RpkgResourceMeta> {
+	fn try_from(info: &rpkg_rs::resource::resource_info::ResourceInfo) -> Result<RpkgResourceMeta> {
 		RpkgResourceMeta {
 			hash_offset: info.data_offset(),
 			hash_size: info.compressed_size().unwrap_or(0) | (if info.is_scrambled() { 0x80000000 } else { 0x0 }),
@@ -414,9 +345,8 @@ impl TryFrom<&rpkg_rs_2::resource::resource_info::ResourceInfo> for RpkgResource
 						flag: eco_format!(
 							"{:02X}",
 							match flag {
-								rpkg_rs_2::resource::resource_package::ResourceReferenceFlags::Legacy(x) =>
-									x.into_bits(),
-								rpkg_rs_2::resource::resource_package::ResourceReferenceFlags::Standard(x) =>
+								rpkg_rs::resource::resource_package::ResourceReferenceFlags::Legacy(x) => x.into_bits(),
+								rpkg_rs::resource::resource_package::ResourceReferenceFlags::Standard(x) =>
 									x.into_bits(),
 							}
 						),

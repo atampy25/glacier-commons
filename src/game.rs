@@ -50,83 +50,60 @@ impl Display for GlacierGame {
 	}
 }
 
-#[cfg(feature = "rpkg-rs-1")]
-impl From<rpkg_rs_1::WoaVersion> for GlacierGame {
-	fn from(value: rpkg_rs_1::WoaVersion) -> Self {
-		match value {
-			rpkg_rs_1::WoaVersion::HM2016 => GlacierGame::H1,
-			rpkg_rs_1::WoaVersion::HM2 => GlacierGame::H2,
-			rpkg_rs_1::WoaVersion::HM3 => GlacierGame::H3
-		}
-	}
-}
-
-#[cfg(feature = "rpkg-rs-1")]
-impl From<GlacierGame> for Option<rpkg_rs_1::WoaVersion> {
-	fn from(value: GlacierGame) -> Self {
-		match value {
-			GlacierGame::H1 => Some(rpkg_rs_1::WoaVersion::HM2016),
-			GlacierGame::H2 => Some(rpkg_rs_1::WoaVersion::HM2),
-			GlacierGame::H3 => Some(rpkg_rs_1::WoaVersion::HM3),
-			_ => None
-		}
-	}
-}
-
 #[derive(Error, Debug)]
 pub enum GameVersionError {
 	#[error("unknown game version")]
 	UnknownGameVersion
 }
 
-#[cfg(feature = "rpkg-rs-2")]
-impl From<rpkg_rs_2::WoaGame> for GlacierGame {
-	fn from(value: rpkg_rs_2::WoaGame) -> Self {
+#[cfg(feature = "rpkg-rs")]
+impl From<rpkg_rs::WoaGame> for GlacierGame {
+	fn from(value: rpkg_rs::WoaGame) -> Self {
 		match value {
-			rpkg_rs_2::WoaGame::HM2016 => GlacierGame::H1,
-			rpkg_rs_2::WoaGame::HM2 => GlacierGame::H2,
-			rpkg_rs_2::WoaGame::HM3 => GlacierGame::H3
+			rpkg_rs::WoaGame::HM2016 => GlacierGame::H1,
+			rpkg_rs::WoaGame::HM2 => GlacierGame::H2,
+			rpkg_rs::WoaGame::HM3 => GlacierGame::H3
 		}
 	}
 }
 
-#[cfg(feature = "rpkg-rs-2")]
-impl TryFrom<GlacierGame> for rpkg_rs_2::WoaGame {
+#[cfg(feature = "rpkg-rs")]
+impl TryFrom<GlacierGame> for rpkg_rs::WoaGame {
 	type Error = GameVersionError;
 
 	#[tryvial::try_fn]
 	fn try_from(value: GlacierGame) -> Result<Self, Self::Error> {
 		match value {
-			GlacierGame::H1 => rpkg_rs_2::WoaGame::HM2016,
-			GlacierGame::H2 => rpkg_rs_2::WoaGame::HM2,
-			GlacierGame::H3 => rpkg_rs_2::WoaGame::HM3,
+			GlacierGame::H1 => rpkg_rs::WoaGame::HM2016,
+			GlacierGame::H2 => rpkg_rs::WoaGame::HM2,
+			GlacierGame::H3 => rpkg_rs::WoaGame::HM3,
 			_ => return Err(GameVersionError::UnknownGameVersion)
 		}
 	}
 }
 
-#[cfg(feature = "rpkg-rs-2")]
-impl TryFrom<rpkg_rs_2::GlacierGame> for GlacierGame {
+#[cfg(feature = "rpkg-rs")]
+impl TryFrom<rpkg_rs::GlacierGame> for GlacierGame {
 	type Error = GameVersionError;
 
 	#[tryvial::try_fn]
-	fn try_from(value: rpkg_rs_2::GlacierGame) -> Result<Self, Self::Error> {
+	fn try_from(value: rpkg_rs::GlacierGame) -> Result<Self, Self::Error> {
 		match value {
-			rpkg_rs_2::GlacierGame::Woa(game) => game.into(),
-			rpkg_rs_2::GlacierGame::Knt => GlacierGame::FL,
+			rpkg_rs::GlacierGame::Woa(game) => game.into(),
+			rpkg_rs::GlacierGame::Knt => GlacierGame::FL,
 			_ => return Err(GameVersionError::UnknownGameVersion)
 		}
 	}
 }
 
-#[cfg(feature = "rpkg-rs-2")]
-impl From<GlacierGame> for rpkg_rs_2::GlacierGame {
+#[cfg(feature = "rpkg-rs")]
+impl From<GlacierGame> for rpkg_rs::GlacierGame {
 	fn from(value: GlacierGame) -> Self {
 		match value {
-			GlacierGame::H1 => rpkg_rs_2::GlacierGame::Woa(rpkg_rs_2::WoaGame::HM2016),
-			GlacierGame::H2 => rpkg_rs_2::GlacierGame::Woa(rpkg_rs_2::WoaGame::HM2),
-			GlacierGame::H3 => rpkg_rs_2::GlacierGame::Woa(rpkg_rs_2::WoaGame::HM3),
-			GlacierGame::FL => rpkg_rs_2::GlacierGame::Knt
+			GlacierGame::H1 => rpkg_rs::GlacierGame::Woa(rpkg_rs::WoaGame::HM2016),
+			GlacierGame::H2 => rpkg_rs::GlacierGame::Woa(rpkg_rs::WoaGame::HM2),
+			GlacierGame::H3 => rpkg_rs::GlacierGame::Woa(rpkg_rs::WoaGame::HM3),
+			GlacierGame::FL => rpkg_rs::GlacierGame::Knt
 		}
 	}
 }
