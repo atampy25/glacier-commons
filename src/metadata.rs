@@ -12,7 +12,7 @@ use thiserror::Error;
 use tryvial::try_fn;
 
 use crate::{
-	game::GlacierGame,
+	game::{GamePlatform, GlacierGame},
 	global,
 	hash_list::{CUSTOM_PATHS, HASH_LIST, HashData},
 	resource_type,
@@ -60,6 +60,7 @@ pub fn rune_module() -> Result<rune::Module, rune::ContextError> {
 		Self::from_hash__meta,
 		Self::from_path__meta,
 		Self::as_u64__meta,
+		Self::as_u64_for__meta,
 		Self::to_hash__meta,
 		Self::is_agnostic__meta,
 		Self::get_info__meta,
@@ -293,6 +294,17 @@ impl RuntimeID {
 			0
 		} else {
 			self.0.get() & !Self::AGNOSTIC_FLAG
+		}
+	}
+
+	/// Get the hash represented by this RuntimeID as a u64, applying the given platform's tag if the RuntimeID is platform-agnostic.
+	/// If the given platform has no associated tag, or the RuntimeID is not agnostic, will return the same as `as_u64()`.
+	#[cfg_attr(feature = "rune", rune::function(keep, path = Self::as_u64_for))]
+	pub fn as_u64_for(self, platform: GamePlatform) -> u64 {
+		if self.is_agnostic() {
+			self.as_u64() | ((platform.tag().unwrap_or(0) as u64) << 56)
+		} else {
+			self.as_u64()
 		}
 	}
 }
