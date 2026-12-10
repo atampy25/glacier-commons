@@ -479,6 +479,8 @@ pub struct ReferenceFlagsProxy {
 	acquired: bool,
 
 	language: Option<LanguageCode>,
+
+	#[serde(rename = "languageCode")]
 	language_code: Option<u8>
 }
 
