@@ -381,7 +381,7 @@ impl specta::Type for ResourceReference {
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[cfg_attr(feature = "serde", serde(untagged))]
+#[cfg_attr(feature = "serde", serde(rename = "ResourceReference", untagged))]
 enum ResourceReferenceProxy {
 	RuntimeID(RuntimeID),
 	ReferenceWithFlags {
