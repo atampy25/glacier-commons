@@ -49,7 +49,7 @@ game-detection = [
 ]
 macros = ["dep:lhash"]
 
-schemars = ["dep:schemars"]
+schemars = ["serde", "dep:schemars"]
 rpkg-rs = ["dep:rpkg-rs"]
 glacier-texture = ["dep:glacier-texture"]
 tonytools = ["dep:tonytools"]

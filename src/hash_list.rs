@@ -61,8 +61,7 @@ struct DeserialisedEntry {
 	pub hash: RuntimeID,
 	pub resource_type: ResourceType,
 	pub path: EcoString,
-	pub hint: EcoString,
-	pub game_flags: u16
+	pub hint: EcoString
 }
 
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]

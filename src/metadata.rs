@@ -355,7 +355,7 @@ impl TryFrom<&rpkg_rs::resource::runtime_resource_id::RuntimeResourceID> for Run
 #[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
 #[derive(Debug, PartialEq, Eq, Clone, Hash)]
 pub struct ResourceReference {
-	pub resource: RuntimeID,
+	pub id: RuntimeID,
 	pub flags: ReferenceFlags
 }
 
@@ -385,9 +385,10 @@ impl specta::Type for ResourceReference {
 enum ResourceReferenceProxy {
 	RuntimeID(RuntimeID),
 	ReferenceWithFlags {
-		resource: RuntimeID,
+		#[serde(alias = "resource")]
+		id: RuntimeID,
 
-		#[cfg_attr(feature = "serde", serde(flatten))]
+		#[serde(flatten)]
 		flags: ReferenceFlags
 	}
 }
@@ -399,11 +400,11 @@ impl Serialize for ResourceReference {
 		S: serde::Serializer
 	{
 		if is_default_flags(&self.flags) {
-			ResourceReferenceProxy::RuntimeID(self.resource.to_owned()).serialize(serializer)
+			ResourceReferenceProxy::RuntimeID(self.id).serialize(serializer)
 		} else {
 			ResourceReferenceProxy::ReferenceWithFlags {
-				resource: self.resource.to_owned(),
-				flags: self.flags.to_owned()
+				id: self.id,
+				flags: self.flags
 			}
 			.serialize(serializer)
 		}
@@ -417,12 +418,12 @@ impl<'de> Deserialize<'de> for ResourceReference {
 		D: serde::Deserializer<'de>
 	{
 		ResourceReferenceProxy::deserialize(deserializer).map(|x| match x {
-			ResourceReferenceProxy::RuntimeID(resource) => Self {
-				resource,
+			ResourceReferenceProxy::RuntimeID(id) => Self {
+				id,
 				flags: Default::default()
 			},
 
-			ResourceReferenceProxy::ReferenceWithFlags { resource, flags } => Self { resource, flags }
+			ResourceReferenceProxy::ReferenceWithFlags { id, flags } => Self { id, flags }
 		})
 	}
 }
@@ -447,7 +448,7 @@ impl<'de> Deserialize<'de> for ResourceReference {
 	)
 )]
 #[cfg_attr(feature = "rkyv", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
-#[derive(Debug, PartialEq, Eq, Clone, Hash)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy, Hash)]
 pub struct ReferenceFlags {
 	#[cfg_attr(feature = "serde", serde(default))]
 	#[cfg_attr(feature = "serde", serde(rename = "type"))]
@@ -1648,7 +1649,7 @@ impl ResourceMetadata {
 				.into_iter()
 				.map(|x| {
 					Ok(ResourceReference {
-						resource: x.hash,
+						id: x.hash,
 						flags: {
 							let flag =
 								u8::from_str_radix(&x.flag, 16).map_err(FromRpkgResourceMetaError::InvalidFlag)?;
@@ -1713,7 +1714,7 @@ impl ResourceMetadata {
 				.iter()
 				.map(|(id, flags)| {
 					Ok::<_, FromResourceInfoError>(ResourceReference {
-						resource: RuntimeID::try_from(*id).map_err(FromResourceInfoError::InvalidID)?,
+						id: RuntimeID::try_from(*id).map_err(FromResourceInfoError::InvalidID)?,
 						flags: ReferenceFlags::from_rpkg_rs(*flags, languages)
 							.ok_or(FromResourceInfoError::InvalidLanguage)?
 					})

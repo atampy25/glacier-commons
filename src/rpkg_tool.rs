@@ -271,7 +271,7 @@ impl RpkgResourceMeta {
 								reference.flags.as_modern(languages)?
 							}
 						),
-						hash: reference.resource
+						hash: reference.id
 					})
 				})
 				.collect::<Option<_>>()?,
