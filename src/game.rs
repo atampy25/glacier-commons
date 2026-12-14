@@ -50,6 +50,10 @@ impl Display for GlacierGame {
 	}
 }
 
+impl GlacierGame {
+	pub const ALL_GAMES: &[Self] = &[GlacierGame::H1, GlacierGame::H2, GlacierGame::H3, GlacierGame::FL];
+}
+
 #[derive(Error, Debug)]
 pub enum GameVersionError {
 	#[error("unknown game version")]
