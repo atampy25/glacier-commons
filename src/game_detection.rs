@@ -183,7 +183,7 @@ mod detection {
 			}
 		}
 
-		// EGL installs
+		// EGL (legacy) installs
 		if let Ok(hive) = Hive::CurrentUser.open(r#"Software\Epic Games\EOS"#, Security::Read) {
 			match hive.value("ModSdkMetadataDir") {
 				Ok(Data::String(d)) => {
@@ -291,6 +291,51 @@ mod detection {
 					"ModSdkMetadataDir".into(),
 					"string".into()
 				))?,
+
+				Err(_) => {}
+			}
+		}
+
+		// EGL (new) installs
+		if let Ok(hive) = Hive::CurrentUser.open(r#"Software\Epic Games\EpicGamesLauncher"#, Security::Read) {
+			match hive.value("AppDataPath") {
+				Ok(Data::String(d)) => {
+					let installs_path = PathBuf::from(d.to_string_lossy()).join("installations.jsonl");
+					let installs_data = fs::read_to_string(&installs_path)
+						.map_err(|x| GameDetectionError::Io(installs_path.to_string_lossy().into(), x))?;
+
+					'outer: for check in ["Eider", "Barbet", "6454af35a8234d5891a5159ad0a4f8bb"] {
+						for line in installs_data.lines().rev() {
+							if let Ok(install_data) = serde_json::from_str::<Value>(line) {
+								let app_id = install_data
+									.get("artifactId")
+									.ok_or_else(|| GameDetectionError::MissingField("artifactId".into()))?
+									.as_str()
+									.ok_or_else(|| {
+										GameDetectionError::IncorrectType("artifactId".into(), "string".into())
+									})?;
+
+								if app_id == check {
+									check_paths.push((
+										PathBuf::from(
+											install_data
+												.get("dir")
+												.ok_or_else(|| GameDetectionError::MissingField("dir".into()))?
+												.as_str()
+												.ok_or_else(|| {
+													GameDetectionError::IncorrectType("dir".into(), "string".into())
+												})?
+										),
+										StorePlatform::Epic
+									));
+									continue 'outer;
+								}
+							}
+						}
+					}
+				}
+
+				Ok(_) => Err(GameDetectionError::IncorrectType("AppDataPath".into(), "string".into()))?,
 
 				Err(_) => {}
 			}
