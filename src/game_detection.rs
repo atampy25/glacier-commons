@@ -306,26 +306,20 @@ mod detection {
 
 					'outer: for check in ["Eider", "Barbet", "6454af35a8234d5891a5159ad0a4f8bb"] {
 						for line in installs_data.lines().rev() {
-							if let Ok(install_data) = serde_json::from_str::<Value>(line) {
-								let app_id = install_data
-									.get("artifactId")
-									.ok_or_else(|| GameDetectionError::MissingField("artifactId".into()))?
-									.as_str()
-									.ok_or_else(|| {
-										GameDetectionError::IncorrectType("artifactId".into(), "string".into())
-									})?;
+							if let Ok(install_data) = serde_json::from_str::<Value>(line)
+								&& let Some(app_id) = install_data.get("artifactId")
+							{
+								let app_id = app_id.as_str().ok_or_else(|| {
+									GameDetectionError::IncorrectType("artifactId".into(), "string".into())
+								})?;
 
-								if app_id == check {
+								if app_id == check
+									&& let Some(dir) = install_data.get("dir")
+								{
 									check_paths.push((
-										PathBuf::from(
-											install_data
-												.get("dir")
-												.ok_or_else(|| GameDetectionError::MissingField("dir".into()))?
-												.as_str()
-												.ok_or_else(|| {
-													GameDetectionError::IncorrectType("dir".into(), "string".into())
-												})?
-										),
+										PathBuf::from(dir.as_str().ok_or_else(|| {
+											GameDetectionError::IncorrectType("dir".into(), "string".into())
+										})?),
 										StorePlatform::Epic
 									));
 									continue 'outer;
