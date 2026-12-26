@@ -301,28 +301,31 @@ mod detection {
 			match hive.value("AppDataPath") {
 				Ok(Data::String(d)) => {
 					let installs_path = PathBuf::from(d.to_string_lossy()).join("installations.jsonl");
-					let installs_data = fs::read_to_string(&installs_path)
-						.map_err(|x| GameDetectionError::Io(installs_path.to_string_lossy().into(), x))?;
 
-					'outer: for check in ["Eider", "Barbet", "6454af35a8234d5891a5159ad0a4f8bb"] {
-						for line in installs_data.lines().rev() {
-							if let Ok(install_data) = serde_json::from_str::<Value>(line)
-								&& let Some(app_id) = install_data.get("artifactId")
-							{
-								let app_id = app_id.as_str().ok_or_else(|| {
-									GameDetectionError::IncorrectType("artifactId".into(), "string".into())
-								})?;
+					if installs_path.exists() {
+						let installs_data = fs::read_to_string(&installs_path)
+							.map_err(|x| GameDetectionError::Io(installs_path.to_string_lossy().into(), x))?;
 
-								if app_id == check
-									&& let Some(dir) = install_data.get("dir")
+						'outer: for check in ["Eider", "Barbet", "6454af35a8234d5891a5159ad0a4f8bb"] {
+							for line in installs_data.lines().rev() {
+								if let Ok(install_data) = serde_json::from_str::<Value>(line)
+									&& let Some(app_id) = install_data.get("artifactId")
 								{
-									check_paths.push((
-										PathBuf::from(dir.as_str().ok_or_else(|| {
-											GameDetectionError::IncorrectType("dir".into(), "string".into())
-										})?),
-										StorePlatform::Epic
-									));
-									continue 'outer;
+									let app_id = app_id.as_str().ok_or_else(|| {
+										GameDetectionError::IncorrectType("artifactId".into(), "string".into())
+									})?;
+
+									if app_id == check
+										&& let Some(dir) = install_data.get("dir")
+									{
+										check_paths.push((
+											PathBuf::from(dir.as_str().ok_or_else(|| {
+												GameDetectionError::IncorrectType("dir".into(), "string".into())
+											})?),
+											StorePlatform::Epic
+										));
+										continue 'outer;
+									}
 								}
 							}
 						}
