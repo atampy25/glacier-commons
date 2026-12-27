@@ -367,48 +367,40 @@ mod detection {
 
 						for folder in folders.values() {
 							// H1, H1 free trial
-							if folder.apps.contains_key("236870") || folder.apps.contains_key("649780") {
-								check_paths.push((
-									PathBuf::from(&folder.path)
-										.join("steamapps")
-										.join("common")
-										.join("HITMAN™"),
-									StorePlatform::Steam
-								));
-							}
+							check_paths.push((
+								PathBuf::from(&folder.path)
+									.join("steamapps")
+									.join("common")
+									.join("HITMAN™"),
+								StorePlatform::Steam
+							));
 
 							// H2
-							if folder.apps.contains_key("863550") {
-								check_paths.push((
-									PathBuf::from(&folder.path)
-										.join("steamapps")
-										.join("common")
-										.join("HITMAN2"),
-									StorePlatform::Steam
-								));
-							}
+							check_paths.push((
+								PathBuf::from(&folder.path)
+									.join("steamapps")
+									.join("common")
+									.join("HITMAN2"),
+								StorePlatform::Steam
+							));
 
 							// H3, H3 demo
-							if folder.apps.contains_key("1659040") || folder.apps.contains_key("1847520") {
-								check_paths.push((
-									PathBuf::from(&folder.path)
-										.join("steamapps")
-										.join("common")
-										.join("HITMAN 3"),
-									StorePlatform::Steam
-								));
-							}
+							check_paths.push((
+								PathBuf::from(&folder.path)
+									.join("steamapps")
+									.join("common")
+									.join("HITMAN 3"),
+								StorePlatform::Steam
+							));
 
 							// First Light
-							if folder.apps.contains_key("3768760") {
-								check_paths.push((
-									PathBuf::from(&folder.path)
-										.join("steamapps")
-										.join("common")
-										.join("007 First Light"),
-									StorePlatform::Steam
-								));
-							}
+							check_paths.push((
+								PathBuf::from(&folder.path)
+									.join("steamapps")
+									.join("common")
+									.join("007 First Light"),
+								StorePlatform::Steam
+							));
 						}
 					};
 				}
@@ -593,66 +585,58 @@ mod detection {
 
 						for folder in folders.values() {
 							// H1, H1 free trial
-							if folder.apps.contains_key("236870") || folder.apps.contains_key("649780") {
-								check_paths.push((
-									PathBuf::from(&folder.path)
-										.join("steamapps")
-										.join("common")
-										.join("HITMAN™"),
-									StorePlatform::Steam
-								));
+							check_paths.push((
+								PathBuf::from(&folder.path)
+									.join("steamapps")
+									.join("common")
+									.join("HITMAN™"),
+								StorePlatform::Steam
+							));
 
-								check_paths.push((
-									PathBuf::from(&folder.path)
-										.join("steamapps")
-										.join("common")
-										.join("Hitman™"),
-									StorePlatform::Steam
-								));
+							check_paths.push((
+								PathBuf::from(&folder.path)
+									.join("steamapps")
+									.join("common")
+									.join("Hitman™"),
+								StorePlatform::Steam
+							));
 
-								check_paths.push((
-									PathBuf::from(&folder.path)
-										.join("steamapps")
-										.join("common")
-										.join("Hitman™")
-										.join("share")
-										.join("data"),
-									StorePlatform::Steam
-								));
-							}
+							check_paths.push((
+								PathBuf::from(&folder.path)
+									.join("steamapps")
+									.join("common")
+									.join("Hitman™")
+									.join("share")
+									.join("data"),
+								StorePlatform::Steam
+							));
 
 							// H2
-							if folder.apps.contains_key("863550") {
-								check_paths.push((
-									PathBuf::from(&folder.path)
-										.join("steamapps")
-										.join("common")
-										.join("HITMAN2"),
-									StorePlatform::Steam
-								));
-							}
+							check_paths.push((
+								PathBuf::from(&folder.path)
+									.join("steamapps")
+									.join("common")
+									.join("HITMAN2"),
+								StorePlatform::Steam
+							));
 
 							// H3, H3 demo
-							if folder.apps.contains_key("1659040") || folder.apps.contains_key("1847520") {
-								check_paths.push((
-									PathBuf::from(&folder.path)
-										.join("steamapps")
-										.join("common")
-										.join("HITMAN 3"),
-									StorePlatform::Steam
-								));
-							}
+							check_paths.push((
+								PathBuf::from(&folder.path)
+									.join("steamapps")
+									.join("common")
+									.join("HITMAN 3"),
+								StorePlatform::Steam
+							));
 
 							// First Light
-							if folder.apps.contains_key("3768760") {
-								check_paths.push((
-									PathBuf::from(&folder.path)
-										.join("steamapps")
-										.join("common")
-										.join("007 First Light"),
-									StorePlatform::Steam
-								));
-							}
+							check_paths.push((
+								PathBuf::from(&folder.path)
+									.join("steamapps")
+									.join("common")
+									.join("007 First Light"),
+								StorePlatform::Steam
+							));
 						}
 					}
 				}
