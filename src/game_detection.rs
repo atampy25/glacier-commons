@@ -679,3 +679,161 @@ mod detection {
 			.collect()
 	}
 }
+
+#[cfg(target_os = "macos")]
+mod detection {
+	use std::collections::HashMap;
+	use std::{
+		fs,
+		path::{Path, PathBuf}
+	};
+
+	use itertools::Itertools;
+	use tryvial::try_fn;
+
+	use crate::game::GlacierGame;
+
+	use super::{GameDetectionError, GameInstall, SteamLibraryFolder, StorePlatform};
+
+	#[try_fn]
+	pub fn detect_installs() -> Result<Vec<GameInstall>, GameDetectionError> {
+		let mut game_installs = vec![];
+
+		if let Some(home_dir) = home::home_dir() {
+			// Steam installs (native)
+			for folder in steam_library_folders(&home_dir.join("Library/Application Support/Steam"))? {
+				// H3
+				let bundle = PathBuf::from(&folder.path)
+					.join("steamapps")
+					.join("common")
+					.join("HITMAN 3")
+					.join("Hitman WOA.app");
+
+				if bundle.join("Contents").join("MacOS").join("Hitman WOA").is_file() {
+					game_installs.push(GameInstall {
+						path: bundle.join("Contents").join("Resources"),
+						platform: StorePlatform::Steam,
+						version: GlacierGame::H3
+					});
+				}
+			}
+
+			// Steam installs (Windows version, in CrossOver bottles)
+			if let Ok(bottles) = fs::read_dir(home_dir.join("Library/Application Support/CrossOver/Bottles")) {
+				for bottle in bottles.filter_map(|x| x.ok()).map(|x| x.path()) {
+					let steam_paths = registry_steam_path(&bottle)
+						.into_iter()
+						.chain([r"C:\Program Files (x86)\Steam".to_owned()])
+						.filter_map(|x| resolve_windows_path(&bottle, &x))
+						.unique();
+
+					for steam_path in steam_paths {
+						for folder in steam_library_folders(&steam_path)? {
+							let Some(library_path) = resolve_windows_path(&bottle, &folder.path) else {
+								continue;
+							};
+
+							// H1, H1 free trial, H2, H3, H3 demo, First Light
+							for game_folder in ["HITMAN™", "HITMAN2", "HITMAN 3", "007 First Light"] {
+								let retail_folder = library_path
+									.join("steamapps")
+									.join("common")
+									.join(game_folder)
+									.join("Retail");
+
+								let version = if retail_folder.join("HITMAN3.exe").is_file() {
+									GlacierGame::H3
+								} else if retail_folder.join("HITMAN2.exe").is_file() {
+									GlacierGame::H2
+								} else if retail_folder.join("HITMAN.exe").is_file() {
+									GlacierGame::H1
+								} else if retail_folder.join("007FirstLight.exe").is_file() {
+									GlacierGame::FL
+								} else {
+									// Not installed, or still downloading
+									continue;
+								};
+
+								game_installs.push(GameInstall {
+									path: retail_folder,
+									platform: StorePlatform::Steam,
+									version
+								});
+							}
+						}
+					}
+				}
+			}
+		}
+
+		game_installs
+			.into_iter()
+			.unique_by(|x| x.path.to_owned())
+			.sorted_unstable_by_key(|x| x.version)
+			.collect()
+	}
+
+	/// Reads the library folders of the Steam installation at the given path, if there is one.
+	#[try_fn]
+	fn steam_library_folders(steam_path: &Path) -> Result<Vec<SteamLibraryFolder>, GameDetectionError> {
+		let libraryfolders_path = if steam_path.join("config").join("libraryfolders.vdf").exists() {
+			steam_path.join("config").join("libraryfolders.vdf")
+		} else {
+			steam_path.join("steamapps").join("libraryfolders.vdf")
+		};
+
+		if let Ok(s) = fs::read_to_string(&libraryfolders_path) {
+			keyvalues_serde::from_str::<HashMap<String, SteamLibraryFolder>>(&s)
+				.map_err(|x| {
+					GameDetectionError::VdfDeserialisation(libraryfolders_path.to_string_lossy().into(), x.into())
+				})?
+				.into_values()
+				.collect()
+		} else {
+			vec![]
+		}
+	}
+
+	/// Reads the Windows path that Steam is installed at from the registry of a CrossOver bottle.
+	fn registry_steam_path(bottle: &Path) -> Option<String> {
+		let registry = fs::read(bottle.join("user.reg")).ok()?;
+
+		String::from_utf8_lossy(&registry)
+			.lines()
+			.skip_while(|x| !x.to_ascii_lowercase().starts_with(r"[software\\valve\\steam]"))
+			.skip(1)
+			.take_while(|x| !x.starts_with('['))
+			.find_map(|x| x.strip_prefix(r#""SteamPath"=""#)?.strip_suffix('"'))
+			.map(|x| x.replace(r"\\", r"\"))
+	}
+
+	/// Translates a Windows path inside a CrossOver bottle to the path it has on the host.
+	fn resolve_windows_path(bottle: &Path, windows_path: &str) -> Option<PathBuf> {
+		let (drive, rest) = windows_path.split_once(':')?;
+
+		let mut resolved = bottle
+			.join("dosdevices")
+			.join(format!("{}:", drive.to_ascii_lowercase()));
+
+		for component in rest.split(['\\', '/']).filter(|x| !x.is_empty()) {
+			let direct = resolved.join(component);
+
+			resolved = if direct.exists() {
+				direct
+			} else {
+				// Windows paths are case-insensitive, but the volume the bottle is on might not be!
+				fs::read_dir(&resolved)
+					.ok()?
+					.filter_map(|x| x.ok())
+					.find(|x| x.file_name().to_string_lossy().to_lowercase() == component.to_lowercase())?
+					.path()
+			};
+		}
+
+		// Follows the drive's symlink, and gives the path its real casing
+		fs::canonicalize(resolved).ok()
+	}
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+compile_error!("Unsupported OS, cannot compile");
