@@ -836,4 +836,10 @@ mod detection {
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
-compile_error!("Unsupported OS, cannot compile");
+mod detection {
+	use super::{GameDetectionError, GameInstall};
+
+	pub fn detect_installs() -> Result<Vec<GameInstall>, GameDetectionError> {
+		todo!("this platform does not support game detection")
+	}
+}
