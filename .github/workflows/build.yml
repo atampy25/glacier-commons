@@ -41,5 +41,8 @@ jobs:
             - name: Rust cache
               uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4
 
+            - name: Install cargo-all-features
+              run: cargo install cargo-all-features
+
             - name: Build
-              run: cargo build --release
+              run: cargo all-features build
