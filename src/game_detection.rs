@@ -98,7 +98,10 @@ mod detection {
 	use std::collections::HashMap;
 	use std::os::windows::process::CommandExt;
 	use std::{fs, path::PathBuf};
-	use std::{path::Path, process::Command};
+	use std::{
+		path::Path,
+		process::{Command, Stdio}
+	};
 
 	use itertools::Itertools;
 	use registry::{Data, Hive, Security};
@@ -413,7 +416,7 @@ mod detection {
 		}
 
 		// Microsoft install of H3
-		let mut child = Command::new("powershell")
+		if let Ok(mut child) = Command::new("powershell")
 			.args([
 				"-NoProfile",
 				"-NonInteractive",
@@ -422,28 +425,35 @@ mod detection {
 			])
 			.creation_flags(0x08000000) // CREATE_NO_WINDOW
 			.stdout(Stdio::piped())
-			.stderr(Stdio::piped())
-			.spawn()?;
+			.spawn()
+		{
+			match child.wait_timeout(std::time::Duration::from_secs(5)) {
+				Ok(Some(status)) => {
+					if status.success() {
+						let mut out = vec![];
+						if let Some(stdout) = child.stdout.take() {
+							stdout.read_to_end(&mut out).unwrap();
+						}
 
-		match child.wait_timeout(std::time::Duration::from_secs(5))? {
-			Some(status) => {
-				if status.success()
-					&& let Some(line) = String::from_utf8_lossy(&child.stdout)
-						.lines()
-						.find(|x| x.starts_with("InstallLocation"))
-				{
-					let path = line.split(':').skip(1).collect::<Vec<_>>().join(":");
+						if let Some(line) = String::from_utf8_lossy(&out)
+							.lines()
+							.find(|x| x.starts_with("InstallLocation"))
+						{
+							let path = line.split(':').skip(1).collect::<Vec<_>>().join(":");
 
-					check_paths.push((
-						fs::read_link(path.trim()).map_err(|x| GameDetectionError::Io(path.trim().into(), x))?,
-						StorePlatform::Microsoft
-					));
+							check_paths.push((
+								fs::read_link(path.trim())
+									.map_err(|x| GameDetectionError::Io(path.trim().into(), x))?,
+								StorePlatform::Microsoft
+							));
+						}
+					}
 				}
-			}
 
-			None => {
-				let _ = child.kill();
-				let _ = child.wait();
+				_ => {
+					let _ = child.kill();
+					let _ = child.wait();
+				}
 			}
 		}
 
