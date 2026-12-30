@@ -95,11 +95,12 @@ pub fn detect_installs() -> Result<Vec<GameInstall>, GameDetectionError> {
 
 #[cfg(target_os = "windows")]
 mod detection {
-	use std::collections::HashMap;
-	use std::os::windows::process::CommandExt;
-	use std::{fs, path::PathBuf};
 	use std::{
-		path::Path,
+		collections::HashMap,
+		fs,
+		io::Read,
+		os::windows::process::CommandExt,
+		path::{Path, PathBuf},
 		process::{Command, Stdio}
 	};
 
