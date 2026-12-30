@@ -432,7 +432,7 @@ mod detection {
 				Ok(Some(status)) => {
 					if status.success() {
 						let mut out = vec![];
-						if let Some(stdout) = child.stdout.take() {
+						if let Some(mut stdout) = child.stdout.take() {
 							stdout.read_to_end(&mut out).unwrap();
 						}
 
