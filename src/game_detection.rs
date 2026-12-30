@@ -104,6 +104,7 @@ mod detection {
 	use registry::{Data, Hive, Security};
 	use serde_json::Value;
 	use tryvial::try_fn;
+	use wait_timeout::ChildExt;
 
 	use crate::game::GlacierGame;
 
@@ -412,21 +413,37 @@ mod detection {
 		}
 
 		// Microsoft install of H3
-		if let Ok(proc_out) = Command::new("powershell")
-			.args(["-Command", "Get-AppxPackage -Name IOInteractiveAS.PC-HITMAN3-BaseGame"])
+		let mut child = Command::new("powershell")
+			.args([
+				"-NoProfile",
+				"-NonInteractive",
+				"-Command",
+				"Get-AppxPackage -Name IOInteractiveAS.PC-HITMAN3-BaseGame"
+			])
 			.creation_flags(0x08000000) // CREATE_NO_WINDOW
-			.output()
-		{
-			if let Some(line) = String::from_utf8_lossy(&proc_out.stdout)
-				.lines()
-				.find(|x| x.starts_with("InstallLocation"))
-			{
-				let path = line.split(':').skip(1).collect::<Vec<_>>().join(":");
+			.stdout(Stdio::piped())
+			.stderr(Stdio::piped())
+			.spawn()?;
 
-				check_paths.push((
-					fs::read_link(path.trim()).map_err(|x| GameDetectionError::Io(path.trim().into(), x))?,
-					StorePlatform::Microsoft
-				));
+		match child.wait_timeout(std::time::Duration::from_secs(5))? {
+			Some(status) => {
+				if status.success()
+					&& let Some(line) = String::from_utf8_lossy(&child.stdout)
+						.lines()
+						.find(|x| x.starts_with("InstallLocation"))
+				{
+					let path = line.split(':').skip(1).collect::<Vec<_>>().join(":");
+
+					check_paths.push((
+						fs::read_link(path.trim()).map_err(|x| GameDetectionError::Io(path.trim().into(), x))?,
+						StorePlatform::Microsoft
+					));
+				}
+			}
+
+			None => {
+				let _ = child.kill();
+				let _ = child.wait();
 			}
 		}
 
