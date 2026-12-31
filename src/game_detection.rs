@@ -488,7 +488,7 @@ mod detection {
 					} else if path.join("Retail").join("007FirstLight.exe").is_file() {
 						GlacierGame::FL
 					} else {
-						panic!("Unknown game added to check paths");
+						continue;
 					}
 				});
 			}
@@ -689,7 +689,7 @@ mod detection {
 				} else if retail_folder.join("007FirstLight.exe").is_file() {
 					GlacierGame::FL
 				} else {
-					panic!("Unknown game added to check paths");
+					continue;
 				};
 
 				game_installs.push(GameInstall {
